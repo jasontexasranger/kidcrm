@@ -5,10 +5,12 @@ import {
   createChore,
   createEvent,
   createKid,
+  deleteChore,
   generateDogFeedingSchedule,
   rejectCompletion,
   saveDogFeedingRotation,
-  saveDogPoopRotation
+  saveDogPoopRotation,
+  updateChore
 } from "@/lib/parent-actions";
 import { addDaysISO, todayISO, weekdayName } from "@/lib/dates";
 import { hasSupabaseAdminEnv } from "@/lib/env";
@@ -247,6 +249,67 @@ export default async function ParentDashboardPage() {
                 <p className="muted">
                   {chore.kids?.name} · {weekdayName(chore.due_date)} · {chore.recurrence}
                 </p>
+                <form action={updateChore} className="form">
+                  <input type="hidden" name="chore_id" value={chore.id} />
+                  <div className="field">
+                    <label htmlFor={`edit-title-${chore.id}`}>Chore</label>
+                    <input id={`edit-title-${chore.id}`} name="title" defaultValue={chore.title} required />
+                  </div>
+                  <div className="grid two">
+                    <div className="field">
+                      <label htmlFor={`edit-kid-${chore.id}`}>Kid</label>
+                      <select id={`edit-kid-${chore.id}`} name="kid_id" defaultValue={chore.kid_id} required>
+                        {kids?.map((kid) => (
+                          <option key={kid.id} value={kid.id}>
+                            {kid.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`edit-due-${chore.id}`}>Due</label>
+                      <input
+                        id={`edit-due-${chore.id}`}
+                        name="due_date"
+                        type="date"
+                        defaultValue={chore.due_date}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="grid two">
+                    <div className="field">
+                      <label htmlFor={`edit-recurrence-${chore.id}`}>Repeat</label>
+                      <select
+                        id={`edit-recurrence-${chore.id}`}
+                        name="recurrence"
+                        defaultValue={chore.recurrence}
+                      >
+                        <option value="none">One time</option>
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`edit-points-${chore.id}`}>Point value</label>
+                      <input
+                        id={`edit-points-${chore.id}`}
+                        name="points"
+                        type="number"
+                        min="0"
+                        step="1"
+                        defaultValue={chore.points}
+                      />
+                    </div>
+                  </div>
+                  <button type="submit">Save changes</button>
+                </form>
+                <form action={deleteChore}>
+                  <input type="hidden" name="chore_id" value={chore.id} />
+                  <button className="danger" type="submit">
+                    Delete chore
+                  </button>
+                </form>
               </div>
             ))
           ) : (

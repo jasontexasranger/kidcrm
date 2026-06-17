@@ -59,8 +59,7 @@ export async function createChore(formData: FormData) {
   const kidId = String(formData.get("kid_id"));
   const dueDate = String(formData.get("due_date"));
   const recurrence = String(formData.get("recurrence"));
-  const rawPoints = Number(formData.get("points") || 1);
-  const points = Number.isFinite(rawPoints) ? Math.max(0, Math.floor(rawPoints)) : 1;
+  const points = cleanPoints(formData.get("points"));
 
   const { error } = await supabase.from("chores").insert({
     title,
@@ -70,6 +69,50 @@ export async function createChore(formData: FormData) {
     recurrence,
     points
   });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/parent/dashboard");
+}
+
+function cleanPoints(value: FormDataEntryValue | null) {
+  const rawPoints = Number(value || 1);
+  return Number.isFinite(rawPoints) ? Math.max(0, Math.floor(rawPoints)) : 1;
+}
+
+export async function updateChore(formData: FormData) {
+  const { supabase, familyId } = await requireFamilyId();
+  const choreId = String(formData.get("chore_id"));
+  const title = String(formData.get("title"));
+  const kidId = String(formData.get("kid_id"));
+  const dueDate = String(formData.get("due_date"));
+  const recurrence = String(formData.get("recurrence"));
+  const points = cleanPoints(formData.get("points"));
+
+  const { error } = await supabase
+    .from("chores")
+    .update({
+      title,
+      kid_id: kidId,
+      due_date: dueDate,
+      recurrence,
+      points
+    })
+    .eq("id", choreId)
+    .eq("family_id", familyId);
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/parent/dashboard");
+}
+
+export async function deleteChore(formData: FormData) {
+  const { supabase, familyId } = await requireFamilyId();
+  const choreId = String(formData.get("chore_id"));
+
+  const { error } = await supabase
+    .from("chores")
+    .delete()
+    .eq("id", choreId)
+    .eq("family_id", familyId);
 
   if (error) throw new Error(error.message);
   revalidatePath("/parent/dashboard");
