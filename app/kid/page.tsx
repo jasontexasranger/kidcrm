@@ -32,7 +32,7 @@ async function KidLoginForm({
 }) {
   const params = await searchParams;
   const family = params.family || "";
-  let kids: { id: string; name: string }[] = [];
+  let kids: { id: string; name: string; has_pin: boolean }[] = [];
   const ready = hasSupabaseAdminEnv();
 
   if (family && ready) {
@@ -46,10 +46,14 @@ async function KidLoginForm({
     if (familyRow) {
       const { data } = await supabase
         .from("kids")
-        .select("id, name")
+        .select("id, name, pin_hash")
         .eq("family_id", familyRow.id)
         .order("name");
-      kids = data || [];
+      kids = (data || []).map((kid) => ({
+        id: kid.id,
+        name: kid.name,
+        has_pin: Boolean(kid.pin_hash)
+      }));
     }
   }
 
@@ -89,9 +93,10 @@ async function KidLoginForm({
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="pin">Family PIN</label>
+                <label htmlFor="pin">PIN</label>
                 <input id="pin" name="pin" inputMode="numeric" minLength={4} required />
               </div>
+              <p className="muted">Use the family PIN the first time. After you set your own PIN, use that.</p>
               {params.error ? <p className="muted">That PIN did not match. Try again.</p> : null}
               <button type="submit">Open my chores</button>
             </form>

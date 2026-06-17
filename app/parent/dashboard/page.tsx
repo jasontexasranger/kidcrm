@@ -11,25 +11,26 @@ import {
   saveDogPoopRotation
 } from "@/lib/parent-actions";
 import { addDaysISO, todayISO, weekdayName } from "@/lib/dates";
-import { hasSupabasePublicEnv } from "@/lib/env";
-import { getSupabaseServer } from "@/lib/supabase-server";
+import { hasSupabaseAdminEnv } from "@/lib/env";
+import { getParentCookieName, verifyParentSession } from "@/lib/parent-session";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { cookies } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
 export default async function ParentDashboardPage() {
-  if (!hasSupabasePublicEnv()) redirect("/setup-required");
+  if (!hasSupabaseAdminEnv()) redirect("/setup-required");
 
-  const supabase = await getSupabaseServer();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
+  const cookieStore = await cookies();
+  const session = verifyParentSession(cookieStore.get(getParentCookieName())?.value);
+  if (!session) redirect("/login");
 
-  if (!user) redirect("/login");
+  const supabase = getSupabaseAdmin();
 
   const { data: profile } = await supabase
-    .from("parent_profiles")
+    .from("parent_accounts")
     .select("family_id, families(name, slug)")
-    .eq("id", user.id)
+    .eq("id", session.parentId)
     .single();
 
   if (!profile?.family_id) redirect("/parent/setup");
@@ -84,13 +85,18 @@ export default async function ParentDashboardPage() {
         <Link className="button secondary" href="/kid">
           Kid view
         </Link>
+        <form method="post" action="/api/parent-logout">
+          <button className="secondary" type="submit">
+            Sign out
+          </button>
+        </form>
       </nav>
 
       <section className="page-title stack">
         <span className="pill">Parent dashboard</span>
         <h1>{family?.name}</h1>
         <p>
-          Family code: <strong>{family?.slug}</strong>
+          {session.parentName} · Family code: <strong>{family?.slug}</strong>
         </p>
       </section>
 

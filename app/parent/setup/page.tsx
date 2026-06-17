@@ -1,20 +1,28 @@
 import Link from "next/link";
 import { createFamily } from "@/lib/parent-actions";
-import { hasSupabasePublicEnv } from "@/lib/env";
-import { getSupabaseServer } from "@/lib/supabase-server";
+import { hasSupabaseAdminEnv } from "@/lib/env";
+import { getParentCookieName, verifyParentSession } from "@/lib/parent-session";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export default async function ParentSetupPage() {
-  if (!hasSupabasePublicEnv()) redirect("/setup-required");
+  if (!hasSupabaseAdminEnv()) redirect("/setup-required");
 
-  const supabase = await getSupabaseServer();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
+  const cookieStore = await cookies();
+  const session = verifyParentSession(cookieStore.get(getParentCookieName())?.value);
+  if (!session) redirect("/login");
 
-  if (!user) redirect("/login");
+  const supabase = getSupabaseAdmin();
+  const { data: parent } = await supabase
+    .from("parent_accounts")
+    .select("family_id")
+    .eq("id", session.parentId)
+    .single();
+
+  if (parent?.family_id) redirect("/parent/dashboard");
 
   return (
     <main className="app-shell">

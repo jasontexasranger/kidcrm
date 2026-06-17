@@ -88,3 +88,23 @@ export async function markPoopPickedUp() {
   if (pointsError) throw new Error(pointsError.message);
   revalidatePath("/kid/today");
 }
+
+export async function setKidPin(formData: FormData) {
+  const cookieStore = await cookies();
+  const session = verifyKidSession(cookieStore.get(getKidCookieName())?.value);
+  if (!session) redirect("/kid");
+
+  const pin = String(formData.get("kid_pin") || "");
+  if (pin.length < 4) {
+    throw new Error("PIN must be at least 4 digits.");
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.rpc("set_kid_pin", {
+    selected_kid_id: session.kidId,
+    kid_pin: pin
+  });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/kid/today");
+}

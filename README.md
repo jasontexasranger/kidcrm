@@ -4,10 +4,11 @@ A mobile-first family chores and schedule app built with Next.js, Supabase, and 
 
 ## What is included
 
-- Parent magic-link sign in with Supabase Auth
+- Parent PIN sign in seeded with Jason and Jodi
 - Parent setup for a family name, family code, and shared kid PIN
 - Parent dashboard to create kids, chores, recurring chores, events, and approve completed chores
-- Kid login by family code, name selection, and shared family PIN
+- Kid login by family code, name selection, and shared family PIN for first login
+- Kids can set their own PIN after first login
 - Kid view for today’s chores and this week’s schedule
 - Dog feeding rotation that can populate the family schedule
 - Dog feeding creates morning and night 5-point chores when it populates the schedule
@@ -20,11 +21,13 @@ A mobile-first family chores and schedule app built with Next.js, Supabase, and 
 2. Open the Supabase SQL editor and run `supabase/schema.sql`.
    - If you already ran the first schema before dog duties were added, run `supabase/dog-duties-migration.sql` instead of rerunning the full schema.
    - If you already ran the dog duties migration before point awards were added, also run `supabase/dog-duty-points-migration.sql`.
-3. In Supabase Auth settings, add these redirect URLs:
-   - `http://localhost:3000/auth/callback`
-   - your Vercel production URL with `/auth/callback`
-4. Copy `.env.example` to `.env.local` and fill in the values.
-5. Install dependencies and start the app:
+   - If you already deployed before parent PIN login and kid PINs were added, also run `supabase/pin-auth-migration.sql`.
+3. Parent PINs are seeded by the PIN auth migration:
+   - Jason: `192398`
+   - Jodi: `5472`
+4. Supabase Auth redirect URLs are no longer needed for parent login.
+5. Copy `.env.example` to `.env.local` and fill in the values.
+6. Install dependencies and start the app:
 
 ```bash
 npm install
@@ -55,6 +58,6 @@ Use a long random value for `KID_SESSION_SECRET`. The Supabase service role key 
 
 ## Supabase notes
 
-Parents are real Supabase Auth users. Kids are intentionally lightweight: after the family PIN is verified on the server, they receive a signed HTTP-only cookie. The database PIN is hashed with `pgcrypto`, and row-level security limits normal parent reads and writes to their own family.
+Parents and kids use lightweight PIN sessions stored in signed HTTP-only cookies. Parent and kid PINs are hashed with `pgcrypto`; service-role server routes perform trusted reads and writes.
 
 The first product version keeps scheduling simple: chores can be one-time, daily, or weekly. The SQL function `kid_chores_between` expands those recurring chores into dated occurrences for kid screens.

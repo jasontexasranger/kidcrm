@@ -1,6 +1,7 @@
 create extension if not exists pgcrypto with schema extensions;
 
 drop table if exists public.schedule_events cascade;
+drop table if exists public.parent_accounts cascade;
 drop table if exists public.dog_poop_state cascade;
 drop table if exists public.dog_poop_rotation cascade;
 drop table if exists public.dog_feeding_rotation cascade;
@@ -11,6 +12,9 @@ drop table if exists public.parent_profiles cascade;
 drop table if exists public.families cascade;
 
 drop function if exists public.kid_chores_between(uuid, date, date);
+drop function if exists public.set_kid_pin(uuid, text);
+drop function if exists public.create_family_for_parent(uuid, text, text, text);
+drop function if exists public.verify_parent_pin(text, text);
 drop function if exists public.award_kid_points(uuid, integer);
 drop function if exists public.verify_kid_pin(text, uuid, text);
 drop function if exists public.award_points_on_approval();
@@ -35,10 +39,19 @@ create table public.parent_profiles (
   created_at timestamptz not null default now()
 );
 
+create table public.parent_accounts (
+  id uuid primary key default gen_random_uuid(),
+  family_id uuid references public.families(id) on delete cascade,
+  name text not null unique,
+  pin_hash text not null,
+  created_at timestamptz not null default now()
+);
+
 create table public.kids (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
   name text not null,
+  pin_hash text,
   points_balance integer not null default 0,
   created_at timestamptz not null default now(),
   unique (family_id, name)
@@ -110,6 +123,7 @@ create table public.dog_poop_state (
 
 alter table public.families enable row level security;
 alter table public.parent_profiles enable row level security;
+alter table public.parent_accounts enable row level security;
 alter table public.kids enable row level security;
 alter table public.chores enable row level security;
 alter table public.chore_completions enable row level security;
@@ -135,6 +149,10 @@ using (id = public.current_parent_family_id());
 create policy "parents can read their profile"
 on public.parent_profiles for select
 using (id = auth.uid());
+
+create policy "parents can read parent accounts"
+on public.parent_accounts for select
+using (true);
 
 create policy "parents can manage kids"
 on public.kids for all
@@ -195,6 +213,48 @@ begin
   insert into public.parent_profiles (id, family_id)
   values (auth.uid(), new_family_id)
   on conflict (id) do update set family_id = excluded.family_id;
+
+  return new_family_id;
+end;
+$$;
+
+create or replace function public.verify_parent_pin(
+  parent_name text,
+  parent_pin text
+)
+returns table (parent_id uuid, parent_name text, family_id uuid)
+language sql
+security definer
+set search_path = public
+as $$
+  select id, name, family_id
+  from public.parent_accounts
+  where lower(name) = lower(trim(parent_name))
+    and pin_hash = extensions.crypt(parent_pin, pin_hash)
+  limit 1
+$$;
+
+create or replace function public.create_family_for_parent(
+  parent_account_id uuid,
+  family_name text,
+  family_slug text,
+  family_pin text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_family_id uuid;
+begin
+  insert into public.families (name, slug, pin_hash)
+  values (family_name, lower(trim(family_slug)), extensions.crypt(family_pin, extensions.gen_salt('bf')))
+  returning id into new_family_id;
+
+  update public.parent_accounts
+  set family_id = new_family_id
+  where id = parent_account_id or family_id is null;
 
   return new_family_id;
 end;
@@ -264,7 +324,10 @@ as $$
   join public.kids k on k.family_id = f.id
   where f.slug = lower(trim(family_slug))
     and k.id = selected_kid_id
-    and f.pin_hash = extensions.crypt(family_pin, f.pin_hash)
+    and (
+      (k.pin_hash is null and f.pin_hash = extensions.crypt(family_pin, f.pin_hash))
+      or (k.pin_hash is not null and k.pin_hash = extensions.crypt(family_pin, k.pin_hash))
+    )
   limit 1
 $$;
 
@@ -316,3 +379,24 @@ as $$
     and c.is_active
   order by d.day, c.created_at
 $$;
+
+create or replace function public.set_kid_pin(
+  selected_kid_id uuid,
+  kid_pin text
+)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.kids
+  set pin_hash = extensions.crypt(kid_pin, extensions.gen_salt('bf'))
+  where id = selected_kid_id
+$$;
+
+insert into public.parent_accounts (name, pin_hash)
+values
+  ('Jason', extensions.crypt('192398', extensions.gen_salt('bf'))),
+  ('Jodi', extensions.crypt('5472', extensions.gen_salt('bf')))
+on conflict (name) do update
+set pin_hash = excluded.pin_hash;

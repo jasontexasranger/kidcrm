@@ -1,27 +1,27 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getSupabaseServer } from "@/lib/supabase-server";
+import { getParentCookieName, verifyParentSession } from "@/lib/parent-session";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 const DOG_DUTY_POINTS = 5;
 
 async function requireUser() {
-  const supabase = await getSupabaseServer();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
+  const cookieStore = await cookies();
+  const session = verifyParentSession(cookieStore.get(getParentCookieName())?.value);
 
-  if (!user) redirect("/login");
-  return { supabase, user };
+  if (!session) redirect("/login");
+  return { supabase: getSupabaseAdmin(), session };
 }
 
 async function requireFamilyId() {
-  const { supabase, user } = await requireUser();
+  const { supabase, session } = await requireUser();
   const { data: profile, error } = await supabase
-    .from("parent_profiles")
+    .from("parent_accounts")
     .select("family_id")
-    .eq("id", user.id)
+    .eq("id", session.parentId)
     .single();
 
   if (error || !profile?.family_id) redirect("/parent/setup");
@@ -29,12 +29,13 @@ async function requireFamilyId() {
 }
 
 export async function createFamily(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase, session } = await requireUser();
   const name = String(formData.get("name"));
   const slug = String(formData.get("slug")).toLowerCase().trim();
   const pin = String(formData.get("pin"));
 
-  const { error } = await supabase.rpc("create_family_with_pin", {
+  const { error } = await supabase.rpc("create_family_for_parent", {
+    parent_account_id: session.parentId,
     family_name: name,
     family_slug: slug,
     family_pin: pin
@@ -45,15 +46,15 @@ export async function createFamily(formData: FormData) {
 }
 
 export async function createKid(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase, familyId } = await requireFamilyId();
   const name = String(formData.get("name"));
-  const { error } = await supabase.from("kids").insert({ name });
+  const { error } = await supabase.from("kids").insert({ family_id: familyId, name });
   if (error) throw new Error(error.message);
   revalidatePath("/parent/dashboard");
 }
 
 export async function createChore(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase, familyId } = await requireFamilyId();
   const title = String(formData.get("title"));
   const kidId = String(formData.get("kid_id"));
   const dueDate = String(formData.get("due_date"));
@@ -63,6 +64,7 @@ export async function createChore(formData: FormData) {
 
   const { error } = await supabase.from("chores").insert({
     title,
+    family_id: familyId,
     kid_id: kidId,
     due_date: dueDate,
     recurrence,
@@ -74,7 +76,7 @@ export async function createChore(formData: FormData) {
 }
 
 export async function createEvent(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase, familyId } = await requireFamilyId();
   const title = String(formData.get("title"));
   const eventDate = String(formData.get("event_date"));
   const startsAt = String(formData.get("starts_at") || "");
@@ -82,6 +84,7 @@ export async function createEvent(formData: FormData) {
 
   const { error } = await supabase.from("schedule_events").insert({
     title,
+    family_id: familyId,
     event_date: eventDate,
     starts_at: startsAt || null,
     location: location || null
@@ -92,7 +95,7 @@ export async function createEvent(formData: FormData) {
 }
 
 export async function approveCompletion(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase } = await requireFamilyId();
   const completionId = String(formData.get("completion_id"));
   const { error } = await supabase
     .from("chore_completions")
@@ -104,7 +107,7 @@ export async function approveCompletion(formData: FormData) {
 }
 
 export async function rejectCompletion(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase } = await requireFamilyId();
   const completionId = String(formData.get("completion_id"));
   const { error } = await supabase
     .from("chore_completions")

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { addDaysISO, todayISO, weekdayName } from "@/lib/dates";
 import { getKidCookieName, verifyKidSession } from "@/lib/kid-session";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { markChoreComplete, markPoopPickedUp } from "@/app/kid/actions";
+import { markChoreComplete, markPoopPickedUp, setKidPin } from "@/app/kid/actions";
 
 type ChoreOccurrence = {
   chore_id: string;
@@ -28,7 +28,8 @@ export default async function KidTodayPage() {
     { data: events },
     { data: leaderboard },
     { data: dogPoopRotation },
-    { data: dogPoopState }
+    { data: dogPoopState },
+    { data: kidProfile }
   ] = await Promise.all([
     supabase.rpc("kid_chores_between", {
       selected_kid_id: session.kidId,
@@ -53,7 +54,8 @@ export default async function KidTodayPage() {
       .select("kid_id, rotation_order, kids(name)")
       .eq("family_id", session.familyId)
       .order("rotation_order"),
-    supabase.from("dog_poop_state").select("next_order").eq("family_id", session.familyId).maybeSingle()
+    supabase.from("dog_poop_state").select("next_order").eq("family_id", session.familyId).maybeSingle(),
+    supabase.from("kids").select("pin_hash").eq("id", session.kidId).single()
   ]);
 
   const poopNextOrder = dogPoopState?.next_order || 1;
@@ -85,6 +87,20 @@ export default async function KidTodayPage() {
         <h1>Today</h1>
         <p>Finish a chore, mark it complete, and a parent can approve it.</p>
       </section>
+
+      {!kidProfile?.pin_hash ? (
+        <section className="panel stack" style={{ marginTop: 18 }}>
+          <h2>Set your PIN</h2>
+          <p className="muted">Next time you log in, use this PIN instead of the family PIN.</p>
+          <form action={setKidPin} className="form">
+            <div className="field">
+              <label htmlFor="kid_pin">New PIN</label>
+              <input id="kid_pin" name="kid_pin" inputMode="numeric" minLength={4} required />
+            </div>
+            <button type="submit">Save my PIN</button>
+          </form>
+        </section>
+      ) : null}
 
       <section className="panel stack" style={{ marginTop: 18 }}>
         <h2>Dog poop alert</h2>

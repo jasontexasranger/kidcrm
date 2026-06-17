@@ -28,11 +28,17 @@ export async function GET(request: Request) {
 
   const { data: kids } = await supabase
     .from("kids")
-    .select("id, name")
+    .select("id, name, pin_hash")
     .eq("family_id", family.id)
     .order("name");
 
-  return NextResponse.json({ kids: kids || [] });
+  return NextResponse.json({
+    kids: (kids || []).map((kid) => ({
+      id: kid.id,
+      name: kid.name,
+      has_pin: Boolean(kid.pin_hash)
+    }))
+  });
 }
 
 export async function POST(request: Request) {
